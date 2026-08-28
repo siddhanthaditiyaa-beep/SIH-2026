@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>NetForecast — AI-Based Network Attack Forecasting</title>
+<script src="chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0B1220;
+    --panel: #121B2E;
+    --panel2: #0D1526;
+    --cyan: #22D3EE;
+    --cyan-dim: #0E7490;
+    --white: #F5F7FA;
+    --gray: #94A3B8;
+    --orange: #FB923C;
+    --red: #F87171;
+    --green: #4ADE80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: 'Segoe UI', Poppins, Arial, sans-serif;
+    margin: 0;
+    padding: 32px;
+  }
+  h1 { font-size: 15px; letter-spacing: 3px; color: var(--cyan); margin: 0 0 4px 0; }
+  h2 { font-size: 26px; margin: 0 0 20px 0; }
+  .topbar { display:flex; justify-content: space-between; align-items:center; margin-bottom: 20px; }
+  .controls { display:flex; gap: 10px; align-items:center; }
+  select, button {
+    background: var(--panel); color: var(--white); border: 1px solid var(--cyan-dim);
+    border-radius: 6px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+  }
+  button.primary { background: var(--cyan); color: #06222c; border: none; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  label.toggle { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--gray); }
+
+  .dashboard {
+    background: var(--panel2);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: box-shadow 0.15s ease;
+  }
+  .dashboard.flash {
+    box-shadow: 0 0 0 3px var(--red), 0 0 30px rgba(248,113,113,0.5);
+  }
+  .dash-top {
+    background: var(--panel);
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); display:inline-block; margin-right:6px; }
+  .live-dot.off { background: var(--gray); }
+  .dash-body { display: flex; padding: 20px; gap: 20px; }
+  .chart-col { flex: 1; }
+  .alert-col {
+    width: 300px;
+    background: #1A1023;
+    border: 1.25px solid var(--red);
+    border-radius: 8px;
+    padding: 16px;
+    min-height: 340px;
+  }
+  .alert-col.idle { background: var(--panel); border-color: var(--cyan-dim); }
+  .alert-title { color: #FCA5A5; font-weight: bold; font-size: 15px; margin-bottom: 12px; }
+  .alert-col.idle .alert-title { color: var(--gray); }
+  .alert-body { font-size: 13px; line-height: 1.6; color: var(--white); white-space: pre-line; }
+  .reasons { margin-top: 10px; border-top: 1px solid #3a1f26; padding-top: 10px; }
+  .reasons-title { font-size: 11px; color: #FCA5A5; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .reason-row { font-size: 12px; color: var(--white); margin-bottom: 5px; }
+  .reason-row .arrow { color: var(--orange); font-weight: bold; }
+
+  .strip { display: flex; padding: 0 20px 20px 20px; gap: 40px; }
+  .stat-label { font-size: 11px; color: var(--gray); margin-bottom: 4px; }
+  .stat-value { font-size: 22px; font-weight: bold; color: var(--cyan); }
+  .stat-value.risk-high { color: var(--red); }
+  .stat-value.risk-mid { color: var(--orange); }
+
+  .legend-note { display:flex; gap:20px; padding: 0 20px 16px 20px; font-size: 12px; color: var(--gray); }
+  .legend-note span { display:flex; align-items:center; gap:6px; }
+  .swatch { width: 14px; height: 3px; display:inline-block; }
+
+  .netpath { display:flex; align-items:center; justify-content:space-between; padding: 20px; background: var(--panel); margin: 0 20px 20px 20px; border-radius: 8px; }
+  .netnode { text-align:center; font-size: 11px; color: var(--gray); }
+  .netnode .dot { width: 36px; height: 36px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--cyan-dim); display:flex; align-items:center; justify-content:center; margin: 0 auto 6px auto; font-size:16px; transition: all 0.2s ease; }
+  .netnode .dot.danger { border-color: var(--red); background: #2a1015; box-shadow: 0 0 12px rgba(248,113,113,0.6); }
+  .netline { flex:1; height: 2px; background: var(--cyan-dim); margin: 0 8px 20px 8px; position: relative; overflow: hidden; }
+  .netline.danger { background: var(--red); }
+  .netline .pulse { position:absolute; top:-3px; left:-20px; width:16px; height:8px; background: var(--orange); border-radius: 4px; filter: blur(1px); animation: pulseMove 1s linear infinite; }
+  @keyframes pulseMove { from { left: -20px; } to { left: 100%; } }
+
+  .metrics-bar {
+    margin-top: 24px; padding: 16px 20px; background: var(--panel); border-radius: 10px;
+    display:flex; gap: 40px; font-size: 13px; color: var(--gray); flex-wrap: wrap;
+  }
+  .metrics-bar b { color: var(--white); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>SIH26153 · PROTOTYPE</h1>
+    <h2>NetForecast — Live Attack Forecasting Dashboard</h2>
+  </div>
+  <div class="controls">
+    <label class="toggle"><input type="checkbox" id="soundToggle" checked> Sound</label>
+    <select id="speed">
+      <option value="1">1x (real-time)</option>
+      <option value="5">5x</option>
+      <option value="15" selected>15x (demo speed)</option>
+      <option value="30">30x</option>
+    </select>
+    <button class="primary" id="startBtn" onclick="startReplay()">▶ Start Replay</button>
+    <button id="resetBtn" onclick="resetDashboard()">Reset</button>
+  </div>
+</div>
+
+<div class="dashboard" id="dashboardCard">
+  <div class="dash-top">
+    <div><b>NetForecast — Live Monitor</b></div>
+    <div><span class="live-dot off" id="liveDot"></span><span id="liveText" style="color:var(--gray)">IDLE</span></div>
+  </div>
+
+  <div class="netpath">
+    <div class="netnode"><div class="dot" id="nodeExternal">&#127760;</div>External Traffic</div>
+    <div class="netline" id="lineOne"></div>
+    <div class="netnode"><div class="dot" id="nodeFirewall">&#128737;</div>NetForecast Guard</div>
+    <div class="netline" id="lineTwo"></div>
+    <div class="netnode"><div class="dot" id="nodeServer">&#128421;</div>Protected Network</div>
+  </div>
+
+  <div class="dash-body">
+    <div class="chart-col">
+      <canvas id="riskChart" height="105"></canvas>
+    </div>
+    <div class="alert-col idle" id="alertPanel">
+      <div class="alert-title" id="alertTitle">No Active Alert</div>
+      <div class="alert-body" id="alertBody">System monitoring traffic. Forecast alerts will appear here when the model predicts an attack is likely in the near-term window.</div>
+      <div class="reasons" id="reasonsBox" style="display:none">
+        <div class="reasons-title">Why the model flagged this</div>
+        <div id="reasonsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend-note">
+    <span><span class="swatch" style="background:var(--orange)"></span> Our forecast (predicts ahead)</span>
+    <span><span class="swatch" style="background:var(--gray)"></span> Traditional IDS (detects only after attack is already active -- zero lead time)</span>
+  </div>
+
+  <div class="strip">
+    <div>
+      <div class="stat-label">Active Flows (window)</div>
+      <div class="stat-value" id="statFlows">&mdash;</div>
+    </div>
+    <div>
+      <div class="stat-label">Current Risk</div>
+      <div class="stat-value" id="statRisk">&mdash;</div>
+    </div>
+    <div>
+      <div class="stat-label">Traffic Phase</div>
+      <div class="stat-value" id="statPhase">&mdash;</div>
+    </div>
+    <div>
+      <div class="stat-label">Sim Time</div>
+      <div class="stat-value" id="statTime">&mdash;</div>
+    </div>
+    <div>
+      <div class="stat-label">Our Lead vs Traditional IDS</div>
+      <div class="stat-value" id="statLead" style="color:var(--green)">&mdash;</div>
+    </div>
+  </div>
+</div>
+
+<div class="metrics-bar" id="metricsBar">Loading model metrics...</div>
+
+<script>
+const API = "http://localhost:8000";
+let ws = null;
+let chart = null;
+let labels = [];
+let riskData = [];
+let traditionalData = [];
+let wasAlerting = false;
+let leadWindowCount = 0;
+
+function beep() {
+  if (!document.getElementById('soundToggle').checked) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.35);
+  } catch (e) { /* ignore autoplay restrictions */ }
+}
+
+function flashDashboard() {
+  const card = document.getElementById('dashboardCard');
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 500);
+}
+
+function setNetPathDanger(danger) {
+  document.getElementById('nodeFirewall').className = 'dot' + (danger ? ' danger' : '');
+  document.getElementById('lineOne').className = 'netline' + (danger ? ' danger' : '');
+  document.getElementById('lineTwo').className = 'netline' + (danger ? ' danger' : '');
+  const existingPulse = document.querySelector('.pulse');
+  if (danger && !existingPulse) {
+    const p = document.createElement('div'); p.className = 'pulse';
+    document.getElementById('lineOne').appendChild(p);
+  } else if (!danger && existingPulse) {
+    existingPulse.remove();
+  }
+}
+
+function initChart() {
+  const ctx = document.getElementById('riskChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: 'Our Forecast (%)',
+          data: riskData,
+          borderColor: '#FB923C',
+          backgroundColor: 'rgba(251,146,60,0.08)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 2,
+        },
+        {
+          label: 'Traditional IDS (detect-only)',
+          data: traditionalData,
+          borderColor: '#94A3B8',
+          borderDash: [5, 4],
+          fill: false,
+          tension: 0,
+          pointRadius: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      scales: {
+        y: { min: 0, max: 100, grid: { color: '#1E293B' }, ticks: { color: '#94A3B8' } },
+        x: { grid: { display: false }, ticks: { color: '#94A3B8', maxTicksLimit: 12 } }
+      },
+      plugins: {
+        legend: { display: false },
+        title: { display: true, text: 'Forecasted Attack Risk Over Time', color: '#F5F7FA' }
+      }
+    }
+  });
+}
+
+async function loadMetrics() {
+  try {
+    const res = await fetch(`${API}/metrics`);
+    const m = await res.json();
+    document.getElementById('metricsBar').innerHTML =
+      `<div style="width:100%">` +
+      `<div><b>Same-day validation</b> (held-out CICIDS2017 windows): ` +
+      `Accuracy ${(m.multiclass.accuracy*100).toFixed(1)}% &nbsp;&middot;&nbsp; ` +
+      `Precision ${(m.precision*100).toFixed(1)}% &nbsp;&middot;&nbsp; Recall ${(m.recall*100).toFixed(1)}% ` +
+      `&nbsp;&middot;&nbsp; trained on ${m.n_train} windows across 3 captures, validated on ${m.n_val}</div>` +
+      `<div style="margin-top:6px"><b>Cross-day generalization</b> (train on Wednesday's DoS attacks only, test on Friday's PortScan/DDoS -- attack types never seen in training): ` +
+      `Precision ${(m.crossday_generalization.precision*100).toFixed(1)}% &nbsp;&middot;&nbsp; ` +
+      `Recall ${(m.crossday_generalization.recall*100).toFixed(1)}% &nbsp;&middot;&nbsp; ` +
+      `ROC-AUC ${m.crossday_generalization.roc_auc.toFixed(3)}</div>` +
+      `</div>`;
+  } catch (e) {
+    document.getElementById('metricsBar').innerText = "Could not load model metrics -- is the backend running on :8000?";
+  }
+}
+
+function resetDashboard() {
+  if (ws) { ws.close(); ws = null; }
+  labels = []; riskData = []; traditionalData = [];
+  wasAlerting = false; leadWindowCount = 0;
+  chart.data.labels = labels;
+  chart.data.datasets[0].data = riskData;
+  chart.data.datasets[1].data = traditionalData;
+  chart.update();
+  document.getElementById('liveDot').className = 'live-dot off';
+  document.getElementById('liveText').innerText = 'IDLE';
+  document.getElementById('liveText').style.color = 'var(--gray)';
+  document.getElementById('statFlows').innerText = '\u2014';
+  document.getElementById('statRisk').innerText = '\u2014';
+  document.getElementById('statRisk').className = 'stat-value';
+  document.getElementById('statPhase').innerText = '\u2014';
+  document.getElementById('statTime').innerText = '\u2014';
+  document.getElementById('statLead').innerText = '\u2014';
+  setAlertIdle();
+  setNetPathDanger(false);
+  document.getElementById('startBtn').disabled = false;
+}
+
+function setAlertIdle() {
+  document.getElementById('alertPanel').className = 'alert-col idle';
+  document.getElementById('alertTitle').innerText = 'No Active Alert';
+  document.getElementById('alertBody').innerText =
+    'System monitoring traffic. Forecast alerts will appear here when the model predicts an attack is likely in the near-term window.';
+  document.getElementById('reasonsBox').style.display = 'none';
+}
+
+function setAlertActive(data) {
+  document.getElementById('alertPanel').className = 'alert-col';
+  document.getElementById('alertTitle').innerText = 'Forecast Alert';
+  document.getElementById('alertBody').innerText =
+    `Predicted: ${data.predicted_attack_type}\nConfidence: ${data.risk_score}%\nForecast horizon: ~10s of traffic ahead\n\nRecommended action:\n${data.recommended_action}`;
+
+  const reasonsBox = document.getElementById('reasonsBox');
+  const reasonsList = document.getElementById('reasonsList');
+  if (data.reasons && data.reasons.length > 0) {
+    reasonsBox.style.display = 'block';
+    reasonsList.innerHTML = data.reasons.map(r =>
+      `<div class="reason-row">- ${r.feature}: <span class="arrow">${r.current_value}</span> (normal &asymp; ${r.normal_value})</div>`
+    ).join('');
+  } else {
+    reasonsBox.style.display = 'none';
+  }
+}
+
+function startReplay() {
+  const speed = document.getElementById('speed').value;
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('liveDot').className = 'live-dot';
+  document.getElementById('liveText').innerText = 'LIVE';
+  document.getElementById('liveText').style.color = 'var(--green)';
+
+  ws = new WebSocket(`ws://localhost:8000/ws/replay?speed=${speed}`);
+
+  ws.onmessage = (evt) => {
+    const data = JSON.parse(evt.data);
+    if (data.event === 'replay_complete') {
+      document.getElementById('liveText').innerText = 'REPLAY COMPLETE';
+      document.getElementById('liveDot').className = 'live-dot off';
+      return;
+    }
+    labels.push(`T-${data.t_seconds}s`);
+    riskData.push(data.risk_score);
+    traditionalData.push(data.traditional_ids_detected ? 100 : 0);
+    if (labels.length > 40) { labels.shift(); riskData.shift(); traditionalData.shift(); }
+    chart.update();
+
+    document.getElementById('statFlows').innerText = data.conn_count;
+    document.getElementById('statTime').innerText = data.t_seconds.toFixed(0) + 's';
+    document.getElementById('statPhase').innerText = data.current_phase;
+
+    const riskEl = document.getElementById('statRisk');
+    riskEl.innerText = data.risk_score + '%';
+    riskEl.className = data.risk_score >= 60 ? 'stat-value risk-high' : (data.risk_score >= 30 ? 'stat-value risk-mid' : 'stat-value');
+
+    if (data.alert && !data.traditional_ids_detected) {
+      leadWindowCount += 1;
+      document.getElementById('statLead').innerText = `+${(leadWindowCount * 2)}s`;
+    }
+
+    if (data.alert) {
+      setAlertActive(data);
+      setNetPathDanger(true);
+      if (!wasAlerting) { beep(); flashDashboard(); }
+      wasAlerting = true;
+    } else {
+      setAlertIdle();
+      setNetPathDanger(false);
+      wasAlerting = false;
+    }
+  };
+
+  ws.onclose = () => {
+    document.getElementById('startBtn').disabled = false;
+  };
+}
+
+initChart();
+loadMetrics();
+</script>
+</body>
+</html>

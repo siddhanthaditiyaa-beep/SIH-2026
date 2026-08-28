@@ -1,0 +1,11 @@
+{
+  "description": "Train on Wednesday (DoS Hulk/GoldenEye/Slowloris/Slowhttptest) ONLY, test on Friday (PortScan/DDoS) -- attack types never seen during training.",
+  "accuracy": 0.7908,
+  "precision": 0.877,
+  "recall": 0.7364,
+  "f1": 0.8006,
+  "roc_auc": 0.9193,
+  "n_train": 9695,
+  "n_test": 10237,
+  "test_positive_rate": 0.5704
+}

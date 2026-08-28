@@ -1,0 +1,67 @@
+{
+  "model_type": "multi-class attack-type forecaster (XGBoost)",
+  "dataset": "CICIDS2017 multi-day: Wednesday (DoS Hulk/GoldenEye/Slowloris/Slowhttptest) + Friday PortScan + Friday DDoS",
+  "classes": [
+    "BENIGN",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS Slowhttptest",
+    "DoS slowloris",
+    "PortScan"
+  ],
+  "accuracy": 0.9903,
+  "n_train": 16860,
+  "n_val": 3614,
+  "per_class_report": {
+    "BENIGN": {
+      "precision": 0.9923756019261637,
+      "recall": 0.9935717155484131,
+      "f1-score": 0.9929732985344308,
+      "support": 2489.0
+    },
+    "DDoS": {
+      "precision": 0.9855371900826446,
+      "recall": 0.9916839916839917,
+      "f1-score": 0.9886010362694301,
+      "support": 481.0
+    },
+    "PortScan": {
+      "precision": 0.9858934169278997,
+      "recall": 0.9767080745341615,
+      "f1-score": 0.9812792511700468,
+      "support": 644.0
+    },
+    "accuracy": 0.9903154399557277,
+    "macro avg": {
+      "precision": 0.9879354029789026,
+      "recall": 0.9873212605888554,
+      "f1-score": 0.9876178619913025,
+      "support": 3614.0
+    },
+    "weighted avg": {
+      "precision": 0.9903103547663369,
+      "recall": 0.9903154399557277,
+      "f1-score": 0.9903075473855297,
+      "support": 3614.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      2473,
+      7,
+      9
+    ],
+    [
+      4,
+      477,
+      0
+    ],
+    [
+      15,
+      0,
+      629
+    ]
+  ],
+  "note": "Classes present in TRAIN but with zero held-out VAL examples: ['DoS GoldenEye', 'DoS Hulk', 'DoS Slowhttptest', 'DoS slowloris']. This happens because Wednesday's chronological time-based split placed the DoS Hulk/GoldenEye/Slowloris/Slowhttptest-heavy region mostly in the training portion of that file. Val accuracy above is computed only over classes that do have held-out examples (['BENIGN', 'DDoS', 'PortScan']). See crossday_metrics.json for a genuine held-out generalization check that specifically tests on a different day's data."
+}
