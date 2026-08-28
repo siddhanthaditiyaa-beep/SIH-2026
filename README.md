@@ -120,6 +120,15 @@ frontend/
 
 ## Dashboard features
 
+- **Alert History (scrollable, click-to-expand)**: every distinct threat detected during
+  the replay is logged as a collapsed row (time, attack type, risk %) in a running list,
+  newest on top. A new row is added when an alert starts, or when the predicted attack
+  type changes mid-alert (e.g. Slowloris → Slowhttptest → Hulk are logged as 3 separate
+  entries, matching the real attack progression) — not one row per window, which would
+  create hundreds of duplicate entries during a sustained attack. Click any row to expand
+  it in place and see the full confidence, recommended action, and explainability reasons
+  for that specific alert — solves the demo problem where only the single latest alert
+  was visible and older ones scrolled past unseen.
 - **Multi-attack-type alerts**: real ML predictions (Port Scan, DDoS, DoS
   Hulk, DoS GoldenEye, Slowloris, Slowhttptest), each with its own specific
   recommended mitigation.

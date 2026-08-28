@@ -83,6 +83,29 @@
 
   .legend-note { display:flex; gap:20px; padding: 0 20px 16px 20px; font-size: 12px; color: var(--gray); }
   .legend-note span { display:flex; align-items:center; gap:6px; }
+
+  .history-section { padding: 0 20px 20px 20px; }
+  .history-title { font-size: 13px; color: var(--gray); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; display:flex; justify-content: space-between; align-items:center; }
+  .history-count { background: var(--panel); color: var(--cyan); border-radius: 12px; padding: 2px 10px; font-size: 11px; }
+  .history-list { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .history-item { background: #1A1023; border: 1px solid var(--cyan-dim); border-radius: 8px; overflow: hidden; transition: border-color 0.15s ease; flex-shrink: 0; }
+  .history-item.high { border-color: var(--red); }
+  .history-item.mid { border-color: var(--orange); }
+  .history-row { display:flex; align-items:center; gap:14px; padding: 10px 14px; cursor: pointer; user-select: none; flex-shrink: 0; min-height: 20px; }
+  .history-row:hover { background: rgba(255,255,255,0.03); }
+  .history-time { font-size: 11px; color: var(--gray); width: 70px; flex-shrink: 0; }
+  .history-type { font-weight: bold; color: var(--white); flex: 1; font-size: 13px; }
+  .history-risk { font-size: 13px; font-weight: bold; width: 60px; text-align: right; }
+  .history-risk.high { color: var(--red); }
+  .history-risk.mid { color: var(--orange); }
+  .history-chevron { color: var(--gray); font-size: 11px; width: 16px; text-align:center; transition: transform 0.15s ease; }
+  .history-item.expanded .history-chevron { transform: rotate(90deg); }
+  .history-detail { display:none; padding: 0 14px 14px 14px; border-top: 1px solid #3a1f26; }
+  .history-item.expanded .history-detail { display:block; }
+  .history-detail-body { font-size: 12.5px; line-height: 1.6; color: var(--white); white-space: pre-line; padding-top: 10px; }
+  .history-detail-reasons { margin-top: 8px; }
+  .history-detail-reasons-title { font-size: 10.5px; color: #FCA5A5; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+  .history-empty { color: var(--gray); font-size: 12.5px; padding: 14px; text-align: center; }
   .swatch { width: 14px; height: 3px; display:inline-block; }
 
   .netpath { display:flex; align-items:center; justify-content:space-between; padding: 20px; background: var(--panel); margin: 0 20px 20px 20px; border-radius: 8px; }
@@ -176,6 +199,16 @@
       <div class="stat-value" id="statLead" style="color:var(--green)">&mdash;</div>
     </div>
   </div>
+
+  <div class="history-section">
+    <div class="history-title">
+      <span>Alert History — click any alert to expand</span>
+      <span class="history-count" id="historyCount">0 alerts</span>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty" id="historyEmpty">No alerts yet. Start the replay to see forecasted threats appear here.</div>
+    </div>
+  </div>
 </div>
 
 <div class="metrics-bar" id="metricsBar">Loading model metrics...</div>
@@ -189,6 +222,71 @@ let riskData = [];
 let traditionalData = [];
 let wasAlerting = false;
 let leadWindowCount = 0;
+let alertHistory = [];
+let lastLoggedType = null;
+let historyIdCounter = 0;
+let expandedIds = new Set();
+
+function renderHistory() {
+  const listEl = document.getElementById('historyList');
+  const countEl = document.getElementById('historyCount');
+  countEl.innerText = `${alertHistory.length} alert${alertHistory.length === 1 ? '' : 's'}`;
+
+  if (alertHistory.length === 0) {
+    listEl.innerHTML = '<div class="history-empty" id="historyEmpty">No alerts yet. Start the replay to see forecasted threats appear here.</div>';
+    return;
+  }
+
+  listEl.innerHTML = alertHistory.map(item => {
+    const sevClass = item.risk_score >= 90 ? 'high' : (item.risk_score >= 60 ? 'mid' : '');
+    const isExpanded = expandedIds.has(item.id);
+    const reasonsHtml = item.reasons && item.reasons.length > 0
+      ? `<div class="history-detail-reasons">
+           <div class="history-detail-reasons-title">Why the model flagged this</div>
+           ${item.reasons.map(r => `<div class="reason-row">- ${r.feature}: <span class="arrow">${r.current_value}</span> (normal &asymp; ${r.normal_value})</div>`).join('')}
+         </div>`
+      : '';
+    return `
+      <div class="history-item ${sevClass}${isExpanded ? ' expanded' : ''}" id="hist-${item.id}">
+        <div class="history-row" onclick="toggleHistoryItem(${item.id})">
+          <div class="history-time">T-${item.t_seconds}s</div>
+          <div class="history-type">${item.predicted_attack_type}</div>
+          <div class="history-risk ${sevClass}">${item.risk_score}%</div>
+          <div class="history-chevron">&#9654;</div>
+        </div>
+        <div class="history-detail">
+          <div class="history-detail-body">Confidence: ${item.risk_score}%
+Forecast horizon: ~10s of traffic ahead
+
+Recommended action:
+${item.recommended_action}</div>
+          ${reasonsHtml}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleHistoryItem(id) {
+  if (expandedIds.has(id)) {
+    expandedIds.delete(id);
+  } else {
+    expandedIds.add(id);
+  }
+  renderHistory();
+}
+
+function logHistoryEntry(data) {
+  alertHistory.unshift({
+    id: historyIdCounter++,
+    t_seconds: data.t_seconds,
+    predicted_attack_type: data.predicted_attack_type,
+    risk_score: data.risk_score,
+    recommended_action: data.recommended_action,
+    reasons: data.reasons,
+  });
+  renderHistory();
+}
+
 
 function beep() {
   if (!document.getElementById('soundToggle').checked) return;
@@ -290,6 +388,8 @@ function resetDashboard() {
   if (ws) { ws.close(); ws = null; }
   labels = []; riskData = []; traditionalData = [];
   wasAlerting = false; leadWindowCount = 0;
+  alertHistory = []; lastLoggedType = null; historyIdCounter = 0; expandedIds = new Set();
+  renderHistory();
   chart.data.labels = labels;
   chart.data.datasets[0].data = riskData;
   chart.data.datasets[1].data = traditionalData;
@@ -373,11 +473,16 @@ function startReplay() {
       setAlertActive(data);
       setNetPathDanger(true);
       if (!wasAlerting) { beep(); flashDashboard(); }
+      if (!wasAlerting || data.predicted_attack_type !== lastLoggedType) {
+        logHistoryEntry(data);
+        lastLoggedType = data.predicted_attack_type;
+      }
       wasAlerting = true;
     } else {
       setAlertIdle();
       setNetPathDanger(false);
       wasAlerting = false;
+      lastLoggedType = null;
     }
   };
 
